@@ -175,6 +175,11 @@ export interface GuardrailsConfig {
   };
   /** Settings for delegating would-be prompts to registered decision delegates. */
   delegation?: DelegationConfig;
+  /**
+   * Tools besides `bash` and `powershell` that run bash commands, by tool name.
+   * Their commands get the same checks as `bash`.
+   */
+  shellTools?: Record<string, ShellToolConfig>;
   /** Dangerous bash command detection and confirmation settings. */
   permissionGate?: {
     /** Additional dangerous command patterns. */
@@ -200,6 +205,14 @@ export interface GuardrailsConfig {
   away?: AwayConfig;
 }
 
+/** Which inputs of a tool hold its command and folder. */
+export interface ShellToolConfig {
+  /** Name of the input that holds the command. */
+  command: string;
+  /** Name of the input that holds the folder to run in, if the tool has one. */
+  cwd?: string;
+}
+
 export interface ResolvedConfig {
   version: string;
   enabled: boolean;
@@ -221,6 +234,7 @@ export interface ResolvedConfig {
     inputGuardMs: number;
   };
   away: Required<AwayConfig>;
+  shellTools: Record<string, ShellToolConfig>;
   permissionGate: {
     patterns: DangerousPattern[];
     /** When true, use hardcoded structural matchers for built-in patterns.

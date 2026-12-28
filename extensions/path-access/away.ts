@@ -66,6 +66,7 @@ import {
   compilePolicies,
   createPolicyRules,
 } from "../../src/shared/policy-rules";
+import { type ShellCall, shellCall } from "../../src/shared/shell-tools";
 import {
   createPendingGrant,
   isGrantTooBroad,
@@ -87,16 +88,7 @@ type FlaggedSafety = Extract<Safety<PathAccessMeta>, { kind: "dangerous" }>;
 type AskResult = PromptResult | "timeout";
 
 /** Tools path-access looks at; a paused run holds all of them. */
-const HANDLED_TOOLS = new Set([
-  "read",
-  "write",
-  "edit",
-  "grep",
-  "find",
-  "ls",
-  "bash",
-  "powershell",
-]);
+const HANDLED_TOOLS = new Set(["read", "write", "edit", "grep", "find", "ls"]);
 
 export interface PathAccessAwayDeps {
   pi: ExtensionAPI;
@@ -168,11 +160,15 @@ async function pathFloor(
   return policy.kind !== "safe";
 }
 
-function pausedAction(call: ToolCall, cwd: string) {
-  if (call.toolName === "bash" || call.toolName === "powershell") {
+function pausedAction(
+  call: ToolCall,
+  cwd: string,
+  shell: ShellCall | undefined,
+) {
+  if (shell) {
     return {
       kind: "command" as const,
-      command: String(call.input.command ?? ""),
+      command: shell.command,
       origin: call.toolName,
     };
   }
@@ -196,10 +192,12 @@ async function askUser(
 ): Promise<AskResult> {
   const { pi } = deps;
   const { absolutePath, safety } = flagged;
-  const shellCommand =
-    call.toolName === "bash" || call.toolName === "powershell"
-      ? String(call.input.command ?? "")
-      : undefined;
+  const shellCommand = shellCall(
+    call.toolName,
+    call.input,
+    ctx.cwd,
+    config.shellTools,
+  )?.command;
   const parentDir = dirname(absolutePath);
   const showFileOptions = call.toolName !== "ls" && call.toolName !== "find";
   const dirPath = showFileOptions ? parentDir : absolutePath;
@@ -378,11 +376,17 @@ export async function handleAwayToolCall(
     input: call.input,
   };
 
+  const shell = shellCall(
+    call.toolName,
+    call.input,
+    ctx.cwd,
+    config.shellTools,
+  );
+
   // Paused: hold every tool path-access handles.
-  if (state.paused && HANDLED_TOOLS.has(call.toolName)) {
-    return blockWith(env, pausedAction(call, ctx.cwd), PAUSED_HOLD, "paused", {
-      terminate: true,
-    });
+  if (state.paused && (shell || HANDLED_TOOLS.has(call.toolName))) {
+    const action = pausedAction(call, ctx.cwd, shell);
+    return blockWith(env, action, PAUSED_HOLD, "paused", { terminate: true });
   }
 
   if (config.pathAccess.mode === "allow") return;
@@ -395,6 +399,7 @@ export async function handleAwayToolCall(
     call.input,
     ctx.cwd,
     pi.exec,
+    shell,
   );
   const targets = [...new Set(matched)];
 
@@ -430,7 +435,11 @@ export async function handleAwayToolCall(
       hasUI: true,
     };
     return checkAction(
-      { kind: "file", path: absolutePath, origin: call.toolName },
+      {
+        kind: "file",
+        path: absolutePath,
+        origin: shell?.shell ?? call.toolName,
+      },
       [createPathAccessRule(pathState)],
     );
   };

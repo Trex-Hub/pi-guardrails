@@ -26,6 +26,7 @@ import {
   GUARDRAILS_PROMPT_OPENED_EVENT,
   setupLegacyPromptEventAlias,
 } from "../../src/shared/events";
+import { shellCall } from "../../src/shared/shell-tools";
 import { handleAwayToolCall } from "./away";
 import { piDocumentationPaths } from "./dynamic-resources";
 import {
@@ -122,15 +123,14 @@ export default async function pathAccess(pi: ExtensionAPI) {
     ) {
       return;
     }
-    const shellCommand =
-      event.toolName === "bash" || event.toolName === "powershell"
-        ? String(input.command ?? "")
-        : undefined;
+    const shell = shellCall(event.toolName, input, ctx.cwd, config.shellTools);
+    const shellCommand = shell?.command;
     const matched = await targetsForTool(
       event.toolName,
       input,
       ctx.cwd,
       pi.exec,
+      shell,
     );
     const targets = [...new Set(matched)];
     const acceptedGrants: PendingPathGrant[] = [];
@@ -147,7 +147,11 @@ export default async function pathAccess(pi: ExtensionAPI) {
         hasUI: ctx.hasUI,
       };
       return checkAction(
-        { kind: "file", path: absolutePath, origin: event.toolName },
+        {
+          kind: "file",
+          path: absolutePath,
+          origin: shell?.shell ?? event.toolName,
+        },
         [createPathAccessRule(state)],
       );
     };

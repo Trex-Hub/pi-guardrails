@@ -111,6 +111,18 @@ Project settings apply only after Pi trusts the folder (`/trust`, then restart P
 
 Approval prompts wait for `prompts.inputGuardMs` milliseconds of input inactivity before accepting an answer (default `1000`). Each keypress restarts the delay, preventing keystrokes intended for the editor from answering a prompt that just opened. Set it to `0` to disable the guard.
 
+`shellTools` lists tools besides `bash` and `powershell` that run bash commands, so their commands get the same checks. Each entry names the inputs that hold the command and, optionally, the folder it runs in. `job_start` is included by default:
+
+```json
+{
+  "shellTools": {
+    "job_start": { "command": "command", "cwd": "cwd" }
+  }
+}
+```
+
+A command that runs in another folder is checked as `cd '<folder>' && <command>`, so approving it there does not approve it anywhere else.
+
 Saved files include a `$schema` field for editor autocomplete and validation; the schema is committed at [`schema.json`](schema.json).
 
 ## Similar but different

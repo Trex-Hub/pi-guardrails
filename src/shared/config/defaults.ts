@@ -25,6 +25,9 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
     maxBlocks: 50,
     standingPermissions: [],
   },
+  shellTools: {
+    job_start: { command: "command", cwd: "cwd" },
+  },
   pathAccess: {
     mode: "ask",
     applyTo: "all",

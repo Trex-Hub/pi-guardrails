@@ -74,7 +74,9 @@ interface ToolCall {
   toolName: string;
   toolCallId: string;
   parentToolCallId?: string;
-  input: { command: string } & Record<string, unknown>;
+  /** The command to check, from `shellCall`. */
+  command: string;
+  input: Record<string, unknown>;
 }
 
 async function askUser(
@@ -87,7 +89,7 @@ async function askUser(
   inputGuardMs: number,
 ): Promise<ConfirmResult> {
   const { pi } = deps;
-  const { command } = call.input;
+  const { command } = call;
   const timeoutMs = env.away.promptTimeoutMs;
   const action = { kind: "command" as const, command, origin: call.toolName };
   const promptOpened = createPromptOpenedPayload({
@@ -188,7 +190,7 @@ export async function handleAwayToolCall(
   const { pi } = deps;
   const away = config.away;
   const state = getAwayState(ctx.sessionManager.getSessionId(), away);
-  const { command } = call.input;
+  const { command } = call;
   const action = { kind: "command" as const, command, origin: call.toolName };
   const key = actionKey(action);
   const env: AwayEnv = {

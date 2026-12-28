@@ -1,8 +1,5 @@
 import { bindProjectConfig } from "@aliou/pi-utils-settings";
-import {
-  type ExtensionAPI,
-  isToolCallEventType,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { checkAction } from "../../src/core";
 import { lazyAdvisors } from "../../src/shared/away/advisor";
 import { configLoader } from "../../src/shared/config";
@@ -23,6 +20,7 @@ import {
   GUARDRAILS_PROMPT_OPENED_EVENT,
   setupLegacyPromptEventAlias,
 } from "../../src/shared/events";
+import { shellCall } from "../../src/shared/shell-tools";
 import { handleAwayToolCall } from "./away";
 import { isCommandAllowed, saveCommandSessionGrant } from "./grants";
 import { COMMAND_OPTIONS, commandPark } from "./pi-live";
@@ -53,11 +51,10 @@ export default async function permissionGate(pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
     const config = configLoader.getConfig();
     if (!config.enabled || !config.features.permissionGate) return;
-    if (
-      !isToolCallEventType("bash", event) &&
-      !isToolCallEventType("powershell", event)
-    )
-      return;
+    const input = event.input as Record<string, unknown>;
+    const shell = shellCall(event.toolName, input, ctx.cwd, config.shellTools);
+    if (!shell) return;
+    const { command } = shell;
 
     if (config.away && config.away.mode !== "off") {
       return handleAwayToolCall(
@@ -66,14 +63,14 @@ export default async function permissionGate(pi: ExtensionAPI) {
           toolName: event.toolName,
           toolCallId: event.toolCallId,
           parentToolCallId: event.parentToolCallId,
-          input: event.input,
+          command,
+          input,
         },
         ctx,
         config,
       );
     }
 
-    const command = event.input.command;
     const toolName = event.toolName;
     const action = { kind: "command" as const, command, origin: toolName };
     if (isCommandAllowed(command)) return;
@@ -91,7 +88,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
         action,
         reason,
         block: { source: "permission", metadata: autoDenyMatch },
-        context: { toolName, input: event.input },
+        context: { toolName, input },
       });
 
       return {
@@ -116,7 +113,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
     emitRiskDetected(pi, {
       feature: "permissionGate",
       risk: safety,
-      context: { toolName, input: event.input },
+      context: { toolName, input },
     });
 
     if (!config.permissionGate.requireConfirmation) {
@@ -131,7 +128,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
         action: safety.action,
         reason,
         block: { source: "nonInteractive", metadata: safety.metadata },
-        context: { toolName, input: event.input },
+        context: { toolName, input },
       });
       return { block: true, reason };
     }
@@ -145,7 +142,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
         reason: safety.reason,
         metadata: safety.metadata,
         toolName,
-        input: event.input,
+        input,
       },
       ctx,
       { timeoutMs: config.delegation.timeoutMs },
@@ -161,7 +158,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
           source: "delegate",
           metadata: { risk: safety.metadata, delegation: delegated },
         },
-        context: { toolName, input: event.input },
+        context: { toolName, input },
       });
       return { block: true, reason };
     }
@@ -174,7 +171,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
         kind: "permission",
         metadata: safety.metadata,
       },
-      context: { toolName, input: event.input },
+      context: { toolName, input },
     });
     pi.events.emit(GUARDRAILS_PROMPT_OPENED_EVENT, promptOpened);
 
@@ -231,7 +228,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
         action: safety.action,
         reason,
         block: { source: "user-stop", metadata: safety.metadata },
-        context: { toolName, input: event.input },
+        context: { toolName, input },
       });
       ctx.abort();
       return { block: true, reason };
@@ -243,7 +240,7 @@ export default async function permissionGate(pi: ExtensionAPI) {
       action: safety.action,
       reason,
       block: { source: "user", metadata: safety.metadata },
-      context: { toolName, input: event.input },
+      context: { toolName, input },
     });
     return { block: true, reason };
   });

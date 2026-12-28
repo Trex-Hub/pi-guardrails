@@ -23,6 +23,7 @@ import {
   GUARDRAILS_AWAY_PAUSED_EVENT,
   GUARDRAILS_PRESENCE_CHANGED_EVENT,
 } from "../../src/shared/events";
+import { isShellTool } from "../../src/shared/shell-tools";
 import { decide } from "./decide";
 import { applyDecisions, liftPause, restoreSession } from "./decisions";
 import { pausedHoldAction } from "./hold";
@@ -33,7 +34,7 @@ import { startWatching, type Watching } from "./watch";
 
 const STATUS_KEY = "guardrails:away";
 const POLL_MS = 5000;
-const PROGRESS_TOOLS = new Set(["bash", "powershell", "edit", "write"]);
+const PROGRESS_TOOLS = new Set(["edit", "write"]);
 
 type Delivery = "live" | "nextTurn";
 type AwayConfig = ResolvedConfig;
@@ -280,7 +281,13 @@ export default async function away(pi: ExtensionAPI): Promise<void> {
 
   pi.on("tool_result", async (event, ctx) => {
     const config = await ensure(ctx);
-    if (!config || !PROGRESS_TOOLS.has(event.toolName)) return;
+    if (!config) return;
+    if (
+      !PROGRESS_TOOLS.has(event.toolName) &&
+      !isShellTool(event.toolName, config.shellTools)
+    ) {
+      return;
+    }
     stateOf(ctx, config).ladder.recordProgress();
   });
 
@@ -289,7 +296,12 @@ export default async function away(pi: ExtensionAPI): Promise<void> {
     if (!config || !stateOf(ctx, config).paused) return;
     emitActionBlocked(pi, {
       feature: "permissionGate",
-      action: pausedHoldAction(event.toolName, event.input, ctx.cwd),
+      action: pausedHoldAction(
+        event.toolName,
+        event.input,
+        ctx.cwd,
+        config.shellTools,
+      ),
       reason: PAUSED_HOLD,
       block: { source: "paused" },
       context: { toolName: event.toolName, input: event.input },

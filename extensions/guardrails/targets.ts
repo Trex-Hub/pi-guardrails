@@ -1,5 +1,5 @@
 import { parse } from "@aliou/sh";
-import { maybePathLike } from "../../src/core/paths";
+import { maybePathLike, resolveFromCwd } from "../../src/core/paths";
 import {
   isFdDuplicationRedirect,
   isHeredocRedirect,
@@ -9,6 +9,7 @@ import {
   wordToString,
 } from "../../src/core/shell";
 import { type ExecFn, expandGlob, hasGlobChars } from "../../src/shared/glob";
+import { shellCall } from "../../src/shared/shell-tools";
 import type { CompiledPolicy } from "./rules";
 import { candidateTargetForms, normalizeTarget } from "./rules";
 
@@ -25,10 +26,11 @@ export interface ExtractedTarget {
 
 async function expandCandidate(
   candidate: string,
+  cwd: string,
   exec?: ExecFn,
 ): Promise<string[]> {
   if (!hasGlobChars(candidate)) return [candidate];
-  const matches = await expandGlob(candidate, { exec });
+  const matches = await expandGlob(candidate, { cwd, exec });
   return matches.length > 0 ? matches : [candidate];
 }
 
@@ -37,6 +39,7 @@ export async function extractTargets(
   cwd: string,
   policies: CompiledPolicy[],
   exec?: ExecFn,
+  shell = shellCall(event.toolName, event.input, cwd),
 ): Promise<ExtractedTarget[]> {
   if (
     ["read", "write", "edit", "grep", "find", "ls"].includes(event.toolName)
@@ -47,12 +50,17 @@ export async function extractTargets(
     return target ? [{ path: target, unresolved: false }] : [];
   }
 
-  if (event.toolName !== "bash") return [];
-  const command = String(event.input.command ?? "");
+  if (shell?.shell !== "bash") return [];
+  const { command, cwd: commandCwd } = shell;
   const targets = new Map<string, boolean>();
   const maybeAdd = async (candidate: string, unresolved: boolean) => {
     if (!candidate || candidate.startsWith("-")) return;
-    for (const file of await expandCandidate(candidate, exec)) {
+    for (const match of await expandCandidate(candidate, commandCwd, exec)) {
+      // Policies match paths relative to the session's folder.
+      const file =
+        commandCwd === cwd || unresolved
+          ? match
+          : resolveFromCwd(match, commandCwd);
       const forms = unresolved
         ? [normalizeTarget(file, cwd)]
         : candidateTargetForms(file, cwd);

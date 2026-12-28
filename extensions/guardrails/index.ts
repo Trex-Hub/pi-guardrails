@@ -10,6 +10,7 @@ import {
   type GuardrailsFeatureId,
   type GuardrailsFeatureRegisterPayload,
 } from "../../src/shared/events";
+import { shellCall } from "../../src/shared/shell-tools";
 import { registerGuardrailsExamplesCommand } from "./commands/examples";
 import { registerGuardrailsOnboardingCommand } from "./commands/onboarding";
 import { isOnboardingPending } from "./commands/onboarding/config";
@@ -27,19 +28,22 @@ function setupPolicyHook(pi: ExtensionAPI): void {
     const config = configLoader.getConfig();
     if (!config.enabled || !config.features.policies) return;
 
+    const input = event.input as Record<string, unknown>;
+    const shell = shellCall(event.toolName, input, ctx.cwd, config.shellTools);
+    const checkedAs = shell?.shell ?? event.toolName;
     const policies = compilePolicies(config.policies.rules)
-      .filter((policy) => BLOCKED_TOOLS[policy.protection].has(event.toolName))
+      .filter((policy) => BLOCKED_TOOLS[policy.protection].has(checkedAs))
       .sort(
         (a, b) => protectionRank(b.protection) - protectionRank(a.protection),
       );
     if (policies.length === 0) return;
 
-    const input = event.input as Record<string, unknown>;
     const targets = await extractTargets(
       { toolName: event.toolName, input },
       ctx.cwd,
       policies,
       pi.exec,
+      shell,
     );
     const rules = createPolicyRules(policies, ctx.cwd);
 

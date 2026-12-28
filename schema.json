@@ -125,6 +125,13 @@
           "$ref": "#/definitions/DelegationConfig",
           "description": "Settings for delegating would-be prompts to registered decision delegates."
         },
+        "shellTools": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ShellToolConfig"
+          },
+          "description": "Tools besides `bash` and `powershell` that run bash commands, by tool name. Their commands get the same checks as `bash`."
+        },
         "permissionGate": {
           "type": "object",
           "properties": {
@@ -366,6 +373,24 @@
         }
       },
       "additionalProperties": false
+    },
+    "ShellToolConfig": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Name of the input that holds the command."
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Name of the input that holds the folder to run in, if the tool has one."
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false,
+      "description": "Which inputs of a tool hold its command and folder."
     },
     "DangerousPattern": {
       "type": "object",
